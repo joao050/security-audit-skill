@@ -1,3 +1,5 @@
+> **🛡️ Google Antigravity Plugin Port (Windows + POSIX):** Ready-to-use **Google Antigravity** plugin with token-smart *Quick Diff* & *Full Release* gears and cross-platform validator support. Read **[ANTIGRAVITY.md](./ANTIGRAVITY.md)** (EN / PT-BR) for setup instructions. *(Community MIT fork of [cloudflare/security-audit-skill](https://github.com/cloudflare/security-audit-skill)).*
+
 # security-audit
 
 A coding-agent skill that turns your agent into a security auditor. It orchestrates isolated agents through reconnaissance, coverage-led hunting, candidate validation, structured output, independent record verification, and target-neutral reporting.

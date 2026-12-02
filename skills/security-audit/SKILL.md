@@ -28,6 +28,15 @@ This skill is agent-neutral:
 
 Use equivalent platform capabilities while preserving role, write-isolation, prompt, and independence boundaries.
 
+### Google Antigravity Platform Adapter
+
+When running inside **Google Antigravity**, read [ANTIGRAVITY-WORKFLOW.md](ANTIGRAVITY-WORKFLOW.md) before launching subagents or validators and apply its platform rules:
+
+- **Delegation & Isolation:** Map the `Task tool` to `invoke_subagent` (`TypeName: "research"` for read-only reconnaissance, static hunting, critics, and verifiers; `TypeName: "self"` only for sandboxed local checks with `BypassSandbox: false`). Keep concurrency bounded (sequential 1-by-1 by default, max 2 concurrent subagents) to protect user token budgets and rate limits while strictly preserving `finder_id !== verifier_id`.
+- **Two Execution Gears:** Use **Gear 1 (`quick` + diff-scoped)** for pre-push/branch checks (`git diff` scope, sequential 1 Hunter -> 1 Verifier) and **Gear 2 (`standard`/`deep` controlled queue)** for full repository or pre-release audits.
+- **Graceful Workspace Context:** Check for `PROJECT_MAP.md`, `SECURITY.md`, `GEMINI.md`, `AGENTS.md`, and `.agent/rules/` before scanning. When `PROJECT_MAP.md` exists, use it for surgical `StartLine`/`EndLine` reads and strictly skip sensitive files (`.env`, `.db`/`.sqlite3`, session dirs, user data dumps); fall back to standard reconnaissance when absent.
+- **Cross-Platform Validators & Output Root:** Default unspecified output directories to `<Artifact Directory Path>/security-audit/<repo-name>/run-<N>` (sandbox-writable), and run `node "<skill_dir>/scripts/antigravity-validate.cjs" ledger <path>` and `node "<skill_dir>/scripts/antigravity-validate.cjs" findings <path>` so deterministic validation succeeds on both Windows and POSIX.
+
 ## Universal execution safety
 
 These rules apply in both operating modes. Source inspection is read-only. Run target-controlled builds, tests, processes, browsers, emulators, fuzzers, and fixture processing only inside an OS-enforced sandbox that provides all of these controls:

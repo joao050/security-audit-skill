@@ -1,0 +1,21 @@
+{
+  "name": "security-audit",
+  "displayName": "Security Audit (Cloudflare Port)",
+  "version": "1.0.0",
+  "description": "Structured 6-phase security auditor adapted from Cloudflare for Google Antigravity: Hunter/Verifier subagent isolation, deterministic schema validators (Windows + POSIX), and token-smart Quick Diff & Release modes.",
+  "logo": "assets/logo.svg",
+  "author": {
+    "name": "joao050 (adapted from Cloudflare, Inc.)",
+    "url": "https://github.com/joao050/security-audit-skill"
+  },
+  "homepage": "https://github.com/joao050/security-audit-skill/blob/main/ANTIGRAVITY.md",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/joao050/security-audit-skill.git"
+  },
+  "suggestedPrompts": [
+    "Run a quick pre-push security audit on my current branch diff",
+    "Run a full 6-phase security audit on this repository before release",
+    "Review authentication and trust boundaries in this project using security-audit guidance"
+  ]
+}
