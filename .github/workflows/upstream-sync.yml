@@ -1,0 +1,65 @@
+name: Weekly Upstream Sync (Antigravity Contingency)
+
+on:
+  schedule:
+    # Toda segunda-feira as 12:00 UTC (09:00 America/Sao_Paulo)
+    - cron: "0 12 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: upstream-sync-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate-upstream:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      validators_passed: ${{ steps.validate.outputs.validators_passed }}
+      validated_sha: ${{ steps.validate.outputs.validated_sha }}
+    steps:
+      - name: Checkout fork sem persistir credenciais de escrita
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Configurar Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Validar merge temporario sem token privilegiado
+        id: validate
+        run: node .github/scripts/cloud-upstream-sync.cjs --validate-only
+
+  upstream-sync:
+    needs: validate-upstream
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Checkout fork limpo (sem executar codigo do upstream)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Configurar Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Sincronizar PR e aplicar politica de 14 dias vinculada ao SHA
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VALIDATORS_PASSED: ${{ needs.validate-upstream.outputs.validators_passed }}
+          VALIDATED_SHA: ${{ needs.validate-upstream.outputs.validated_sha }}
+        run: |
+          gh auth setup-git
+          node .github/scripts/cloud-upstream-sync.cjs --sync-only
