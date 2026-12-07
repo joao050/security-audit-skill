@@ -1,7 +1,7 @@
 {
   "name": "security-audit",
   "displayName": "Security Audit (Cloudflare Port)",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Structured 6-phase security auditor adapted from Cloudflare for Google Antigravity: Hunter/Verifier subagent isolation, deterministic schema validators (Windows + POSIX), and token-smart Quick Diff & Release modes.",
   "logo": "assets/logo.svg",
   "author": {

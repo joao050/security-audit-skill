@@ -10,11 +10,13 @@
  * Usage:
  *   node antigravity-validate.cjs ledger <path-to-coverage-ledger.json>
  *   node antigravity-validate.cjs findings <path-to-findings.json>
+ *   node antigravity-validate.cjs --self-test
  */
 
 "use strict";
 
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
 const { spawnSync } = require("child_process");
 const { TextDecoder } = require("util");
@@ -147,9 +149,46 @@ function enforceArrayAndDepthLimits(text, maxDepth, maxArrayItems) {
   }
 }
 
+function runSelfTest() {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "agy-validate-selftest-"));
+  try {
+    const ledgerFile = path.join(tmpDir, "ledger.json");
+    const findingsFile = path.join(tmpDir, "findings.json");
+    const invalidFile = path.join(tmpDir, "invalid.json");
+
+    fs.writeFileSync(ledgerFile, "[]\n", "utf8");
+    fs.writeFileSync(findingsFile, "[]\n", "utf8");
+    fs.writeFileSync(invalidFile, "[{\"verdict\":\"unknown\"}]\n", "utf8");
+
+    if (runValidator("ledger", ledgerFile) !== 0) return 1;
+    if (runValidator("findings", findingsFile) !== 0) return 1;
+
+    const origError = console.error;
+    let invalidStatus;
+    try {
+      console.error = () => {};
+      invalidStatus = runValidator("findings", invalidFile);
+    } finally {
+      console.error = origError;
+    }
+    if (invalidStatus === 0) {
+      console.error("FAIL: antigravity-validate self-test accepted invalid findings payload");
+      return 1;
+    }
+
+    console.log("PASS: antigravity-validate self-test ok");
+    return 0;
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+}
+
 function runValidator(kind, targetPath) {
+  if (kind === "--self-test") {
+    return runSelfTest();
+  }
   if ((kind !== "ledger" && kind !== "findings") || !targetPath) {
-    console.error("Usage: node antigravity-validate.cjs <ledger|findings> <path-to-json>");
+    console.error("Usage: node antigravity-validate.cjs <ledger|findings> <path-to-json> | --self-test");
     return 1;
   }
 
@@ -236,4 +275,4 @@ if (require.main === module) {
   process.exit(runValidator(process.argv[2], process.argv[3]));
 }
 
-module.exports = { runValidator };
+module.exports = { runValidator, runSelfTest };

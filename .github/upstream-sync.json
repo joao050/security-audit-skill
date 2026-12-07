@@ -8,13 +8,17 @@
   "inPlaceModifiedPaths": [
     "skills/security-audit/SKILL.md",
     "skills/security-audit/ANTIGRAVITY-WORKFLOW.md",
+    "skills/security-audit/references/antigravity-subagent-contract.md",
     "skills/security-audit/scripts/antigravity-validate.cjs",
+    "skills/security-audit/scripts/antigravity-port.test.cjs",
     "plugin.json",
     "ANTIGRAVITY.md",
     "README.md",
     "LICENSE"
   ],
   "validatorCommands": [
-    "node skills/security-audit/scripts/antigravity-validate.cjs"
+    "node skills/security-audit/scripts/antigravity-validate.cjs --self-test",
+    "node --test skills/security-audit/scripts/antigravity-port.test.cjs",
+    "node --test skills/security-audit/validate-coverage-ledger.test.cjs"
   ]
 }
