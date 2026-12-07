@@ -12,6 +12,7 @@
     "skills/security-audit/scripts/antigravity-validate.cjs",
     "skills/security-audit/scripts/antigravity-port.test.cjs",
     "plugin.json",
+    ".gitignore",
     "ANTIGRAVITY.md",
     "README.md",
     "LICENSE"
