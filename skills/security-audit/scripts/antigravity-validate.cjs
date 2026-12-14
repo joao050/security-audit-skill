@@ -4,12 +4,13 @@
  * Cross-platform (Windows + POSIX) deterministic validator wrapper for Google Antigravity.
  *
  * Keeps upstream `validate-coverage-ledger.cjs` and `validate-findings.cjs` 100% untouched
- * for conflict-free upstream merges while enabling safe CLI execution on Windows (where POSIX
- * O_NOFOLLOW | O_NONBLOCK flags are unavailable in Node's fs.constants).
+ * for conflict-free upstream merges while ensuring deterministic 1:1 validation parity across
+ * Windows and POSIX (including Win32 reserved device-name checks, ancestor symlink rejection,
+ * local check artifact verification, and skill block cross-checks).
  *
  * Usage:
- *   node antigravity-validate.cjs ledger <path-to-coverage-ledger.json>
- *   node antigravity-validate.cjs findings <path-to-findings.json>
+ *   node antigravity-validate.cjs ledger <path-to-coverage-ledger.json> [--repo <dir>] [--findings <file>] [--parent <id>] [--skill <dir>]
+ *   node antigravity-validate.cjs findings <path-to-findings.json> [--repo <dir>]
  *   node antigravity-validate.cjs --self-test
  */
 
@@ -30,6 +31,9 @@ const HAS_POSIX_NOFOLLOW =
   process.platform !== "win32" &&
   typeof fs.constants.O_NOFOLLOW === "number" &&
   typeof fs.constants.O_NONBLOCK === "number";
+
+const USAGE =
+  "Usage: node antigravity-validate.cjs <ledger|findings> <path-to-json> [options] | --self-test";
 
 function escapeUnsafe(value) {
   return String(value).replace(findingsValidator.UNSAFE_DIAGNOSTIC_CHARACTER, (ch) => {
@@ -149,6 +153,55 @@ function enforceArrayAndDepthLimits(text, maxDepth, maxArrayItems) {
   }
 }
 
+function parseValidatorArgs(kind, restArgs) {
+  if (kind === "ledger") {
+    const opts = { skill: skillDir, repo: null, findings: null, parent: null };
+    let targetPath = null;
+    for (let i = 0; i < restArgs.length; i++) {
+      const arg = restArgs[i];
+      const key = { "--repo": "repo", "--skill": "skill", "--findings": "findings", "--parent": "parent" }[arg];
+      if (key) {
+        if (i + 1 >= restArgs.length || restArgs[i + 1] === "") return null;
+        opts[key] = restArgs[++i];
+      } else if (typeof arg !== "string" || arg === "" || arg.startsWith("-") || targetPath !== null) {
+        return null;
+      } else {
+        targetPath = arg;
+      }
+    }
+    return targetPath ? { targetPath, opts } : null;
+  }
+
+  if (kind === "findings") {
+    let targetPath = null;
+    let repo = null;
+    for (let i = 0; i < restArgs.length; i++) {
+      const arg = restArgs[i];
+      if (arg === "--repo") {
+        if (repo !== null || i + 1 >= restArgs.length || restArgs[i + 1] === "") return null;
+        repo = restArgs[++i];
+      } else if (typeof arg !== "string" || arg === "" || arg.startsWith("-") || targetPath !== null) {
+        return null;
+      } else {
+        targetPath = arg;
+      }
+    }
+    return targetPath ? { targetPath, opts: { repo } } : null;
+  }
+
+  return null;
+}
+
+function resolveExistingDirectory(directory) {
+  if (typeof directory !== "string" || directory.length === 0) return null;
+  try {
+    const root = fs.realpathSync(directory);
+    return fs.statSync(root).isDirectory() ? root : null;
+  } catch {
+    return null;
+  }
+}
+
 function runSelfTest() {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "agy-validate-selftest-"));
   try {
@@ -183,25 +236,41 @@ function runSelfTest() {
   }
 }
 
-function runValidator(kind, targetPath) {
+function runValidator(kind, ...restArgs) {
   if (kind === "--self-test") {
     return runSelfTest();
   }
-  if ((kind !== "ledger" && kind !== "findings") || !targetPath) {
-    console.error("Usage: node antigravity-validate.cjs <ledger|findings> <path-to-json> | --self-test");
+  if (kind !== "ledger" && kind !== "findings") {
+    console.error(USAGE);
+    return 1;
+  }
+
+  const parsedArgs = parseValidatorArgs(kind, restArgs);
+  if (!parsedArgs) {
+    console.error(USAGE);
     return 1;
   }
 
   if (HAS_POSIX_NOFOLLOW) {
     const scriptName = kind === "ledger" ? "validate-coverage-ledger.cjs" : "validate-findings.cjs";
-    const res = spawnSync(process.execPath, [path.join(skillDir, scriptName), targetPath], {
+    const res = spawnSync(process.execPath, [path.join(skillDir, scriptName), ...restArgs], {
       stdio: "inherit",
     });
     return typeof res.status === "number" ? res.status : 1;
   }
 
+  const { targetPath, opts } = parsedArgs;
   const validator = kind === "ledger" ? ledgerValidator : findingsValidator;
   const label = kind === "ledger" ? "coverage ledger" : "findings JSON";
+
+  let repoRoot = null;
+  if (kind === "findings" && opts.repo !== null) {
+    repoRoot = resolveExistingDirectory(opts.repo);
+    if (repoRoot === null) {
+      console.error("Failed to read repository directory: --repo must name an existing directory");
+      return 1;
+    }
+  }
 
   let text;
   try {
@@ -237,14 +306,22 @@ function runValidator(kind, targetPath) {
   let errors;
   try {
     if (kind === "ledger") {
-      errors = ledgerValidator.validateDocument(parsed);
+      const artifactRoot = path.dirname(path.resolve(targetPath));
+      errors = ledgerValidator.validateDocument(parsed, artifactRoot);
+      if (
+        Array.isArray(parsed) &&
+        errors.length === 0 &&
+        typeof ledgerValidator.crossChecks === "function"
+      ) {
+        errors = ledgerValidator.crossChecks(parsed, opts).slice(0, validator.LIMITS.validationErrors);
+      }
     } else {
       const schemaText = readRegularFileSafelyWin32(
         path.join(skillDir, "report-schema.json"),
         findingsValidator.LIMITS.inputBytes
       );
       const schema = JSON.parse(schemaText);
-      errors = findingsValidator.validateDocument(parsed, schema);
+      errors = findingsValidator.validateDocument(parsed, schema, repoRoot);
     }
   } catch (err) {
     console.error(`Failed to validate ${label}: ${escapeUnsafe(err.message)}`);
@@ -272,7 +349,7 @@ function runValidator(kind, targetPath) {
 }
 
 if (require.main === module) {
-  process.exit(runValidator(process.argv[2], process.argv[3]));
+  process.exit(runValidator(...process.argv.slice(2)));
 }
 
 module.exports = { runValidator, runSelfTest };

@@ -77,9 +77,14 @@ test("Seam 1: subagent contract findings, hunter, and verifier JSON blocks pass 
       canonical_refs: refs,
       ...refs,
       starting_paths: hunterUnit.reviewed_paths,
-      ordinary_attack_class_block: "ATTACK-CLASSES.md#authorization",
-      selected_companion_blocks: ["WEB-PROTOCOL-AND-AUTH.md#authorization"],
-      excluded_blocks: [{ block: "MEMORY-SAFETY-AND-BINARY.md#native", reason: "Pure JavaScript target" }],
+      ordinary_attack_class_block: "ATTACK-CLASSES.md#Access control",
+      selected_companion_blocks: ["WEB-PROTOCOL-AND-AUTH.md#Authentication-coverage attack classes"],
+      excluded_blocks: [
+        {
+          block: "MEMORY-SAFETY-AND-BINARY.md#Bounds, integer, and representation attack classes",
+          reason: "Pure JavaScript target",
+        },
+      ],
       prior_status: "new",
       attempts: [],
       wave: 1,
@@ -154,7 +159,7 @@ function assertLocalMarkdownLinksExist(markdownPath, content) {
   }
 }
 
-test("Seam 2: port workflow and docs enforce all 5 token-smart optimizations and valid file references", () => {
+test("Seam 2: port workflow and docs enforce token-smart optimizations across Diff, Unit, and Six-Phase modes", () => {
   const workflowPath = path.join(skillDir, "ANTIGRAVITY-WORKFLOW.md");
   const skillPath = path.join(skillDir, "SKILL.md");
   const guidePath = path.join(repoRoot, "ANTIGRAVITY.md");
@@ -172,7 +177,7 @@ test("Seam 2: port workflow and docs enforce all 5 token-smart optimizations and
   assertLocalMarkdownLinksExist(skillPath, adapterBlock);
   assertLocalMarkdownLinksExist(guidePath, guide);
 
-  // Improvement 1: audit-sandbox-worker via define_subagent replaces TypeName: "self"
+  // Improvement 1: audit-sandbox-worker via define_subagent replaces TypeName: "self" & blocks delegate/run-agents.cjs
   assert.equal(workflow.includes('TypeName: "self"'), false, 'ANTIGRAVITY-WORKFLOW.md must not instruct TypeName: "self"');
   assert.equal(adapterBlock.includes('TypeName: "self"'), false, 'SKILL.md adapter must not instruct TypeName: "self"');
   assert.match(workflow, /define_subagent/);
@@ -180,11 +185,18 @@ test("Seam 2: port workflow and docs enforce all 5 token-smart optimizations and
   assert.match(workflow, /EnableWriteTools:\s*true/);
   assert.match(workflow, /EnableMCPTools:\s*false/);
   assert.match(workflow, /EnableSubagentTools:\s*false/);
+  assert.match(workflow, /run-agents\.cjs/);
   assert.match(adapterBlock, /audit-sandbox-worker/);
+  assert.match(adapterBlock, /run-agents\.cjs/);
 
-  // Improvement 2: compact subagent contract referenced
+  // Improvement 2: compact subagent contract & DIFF-REVIEW / UNIT-REVIEW token guards referenced
   assert.match(workflow, /references\/antigravity-subagent-contract\.md/);
   assert.match(adapterBlock, /references\/antigravity-subagent-contract\.md/);
+  assert.match(workflow, /DIFF-REVIEW\.md/);
+  assert.match(workflow, /UNIT-REVIEW\.md/);
+  assert.match(workflow, /--exclude/);
+  assert.match(adapterBlock, /DIFF-REVIEW\.md/);
+  assert.match(adapterBlock, /--exclude/);
 
   // Improvement 3: Emit Once, Zero Echo & Hunter batch limits
   assert.match(workflow, /Emit Once,\s*Zero Echo/i);
@@ -212,7 +224,7 @@ function runCli(args) {
   });
 }
 
-test("Seam 3a: antigravity-validate CLI supports --self-test and enforces Win32/POSIX hostile input limits", () => {
+test("Seam 3a: antigravity-validate CLI supports --self-test, crossChecks parity, and Win32/POSIX hostile input limits", () => {
   // 1. --self-test succeeds cleanly for CI health / upstream-sync validation
   const selfTest = runCli(["--self-test"]);
   assert.equal(selfTest.status, 0, `Expected --self-test exit 0, got stderr: ${selfTest.stderr}`);
@@ -228,7 +240,40 @@ test("Seam 3a: antigravity-validate CLI supports --self-test and enforces Win32/
     assert.match(res.stderr, /must be a safe repository-relative source path/);
   });
 
-  // 3. Rejects excessive nesting depth (>64) without uncaught exception stack
+  // 3. Rejects nonexistent attack-class block name via crossChecks on both Win32 and POSIX
+  const refs = {
+    surface: "HTTP API",
+    boundary: "client -> store",
+    subsystem: "auth",
+    attack_class: "BOLA",
+  };
+  const badBlockLedger = [
+    {
+      coverage_id: ledgerValidator.canonicalCoverageId(refs),
+      canonical_refs: refs,
+      ...refs,
+      starting_paths: ["src/auth.js"],
+      ordinary_attack_class_block: "ATTACK-CLASSES.md#nonexistent-heading-xyz",
+      selected_companion_blocks: [],
+      excluded_blocks: [],
+      prior_status: "new",
+      attempts: [],
+      wave: 1,
+      status: "planned",
+      agent_id: null,
+      reviewed_paths: [],
+      local_checks: [],
+      result_fingerprints: [],
+      unresolved: [],
+    },
+  ];
+  withTempJson("bad-block-ledger", badBlockLedger, (filePath) => {
+    const res = runCli(["ledger", filePath]);
+    assert.equal(res.status, 1);
+    assert.match(res.stderr, /is not a heading or a bold class name in the skill files/);
+  });
+
+  // 4. Rejects excessive nesting depth (>64) without uncaught exception stack
   const deepText = "[".repeat(66) + "]".repeat(66);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "agy-cli-limits-"));
   try {
@@ -239,7 +284,7 @@ test("Seam 3a: antigravity-validate CLI supports --self-test and enforces Win32/
     assert.match(deepRes.stderr, /64 level nesting depth limit/);
     assert.doesNotMatch(deepRes.stderr, /at Object\./);
 
-    // 4. Rejects oversized top-level array (>1000 items) without uncaught exception stack
+    // 5. Rejects oversized top-level array (>1000 items) without uncaught exception stack
     const hugeArrayFile = path.join(dir, "huge.json");
     fs.writeFileSync(hugeArrayFile, `[${new Array(1002).fill("0").join(",")}]`, "utf8");
     const hugeRes = runCli(["findings", hugeArrayFile]);
@@ -247,7 +292,7 @@ test("Seam 3a: antigravity-validate CLI supports --self-test and enforces Win32/
     assert.match(hugeRes.stderr, /1000 item array limit/);
     assert.doesNotMatch(hugeRes.stderr, /at Object\./);
 
-    // 5. Escapes terminal control sequences in stderr diagnostics
+    // 6. Escapes terminal control sequences in stderr diagnostics
     const poisoned = structuredClone(extractTaggedJsonBlock(markdown, "findings-examples")[2]);
     poisoned.verdict = "bad\u001b[31m\u202e";
     const poisonedFile = path.join(dir, "poisoned.json");
@@ -260,6 +305,20 @@ test("Seam 3a: antigravity-validate CLI supports --self-test and enforces Win32/
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+function resolveUpstreamBaselineRef() {
+  const hasRef = (ref) =>
+    spawnSync("git", ["rev-parse", "--verify", "--quiet", ref], { cwd: repoRoot, stdio: "ignore" }).status === 0;
+  if (hasRef("MERGE_HEAD")) return "MERGE_HEAD";
+  if (
+    hasRef("upstream/main") &&
+    spawnSync("git", ["merge-base", "--is-ancestor", "upstream/main", "HEAD"], { cwd: repoRoot, stdio: "ignore" })
+      .status === 0
+  ) {
+    return "upstream/main";
+  }
+  return "HEAD";
+}
 
 test("Seam 3b: upstream-sync.json validatorCommands pass and upstream core files remain untouched", () => {
   const syncCfgPath = path.join(repoRoot, ".github", "upstream-sync.json");
@@ -289,7 +348,7 @@ test("Seam 3b: upstream-sync.json validatorCommands pass and upstream core files
     assert.equal(res.status, 0, `validatorCommand "${cmd}" failed with status ${res.status}: ${res.stderr}`);
   }
 
-  // Verify Zero-Conflict Rule: protected Cloudflare files match main / upstream/main
+  // Verify Zero-Conflict Rule: protected Cloudflare files match upstream/MERGE_HEAD untouched
   const protectedUpstreamFiles = [
     "skills/security-audit/report-schema.json",
     "skills/security-audit/validate-findings.cjs",
@@ -301,10 +360,15 @@ test("Seam 3b: upstream-sync.json validatorCommands pass and upstream core files
     "skills/security-audit/VALIDATION-AND-REPORTING.md",
     "skills/security-audit/ATTACK-CLASSES.md",
   ];
-  const diffRes = spawnSync("git", ["diff", "--name-only", "main", "--", ...protectedUpstreamFiles], {
+  const baselineRef = resolveUpstreamBaselineRef();
+  const diffRes = spawnSync("git", ["diff", "--name-only", baselineRef, "--", ...protectedUpstreamFiles], {
     cwd: repoRoot,
     encoding: "utf8",
   });
   assert.equal(diffRes.status, 0);
-  assert.equal(diffRes.stdout.trim(), "", `Protected upstream files must remain untouched, modified: ${diffRes.stdout}`);
+  assert.equal(
+    diffRes.stdout.trim(),
+    "",
+    `Protected upstream files must remain untouched relative to ${baselineRef}, modified: ${diffRes.stdout}`
+  );
 });
